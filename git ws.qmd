@@ -1,0 +1,568 @@
+---
+title: "Git & GitHub at SQUARE: a simulated collaboration"
+author: W. Cools
+date: last-modified
+published-title: "Rendered"
+execute:
+  echo: TRUE
+  message: FALSE
+  warning: FALSE
+---
+
+## Intro
+
+Git - version control (track changes using snapshots)  
+Repo (repository) - all projects' files and their history  
+GitHub (hosting) - share repo's online  
+
+Example:  
+this tutorial  
+saved at my_path / my_directory
+
+```{bash}
+PS ...\git workshop> ls
+```
+
+```{}
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+dar--l        2026-11-30   4:37 PM                .promptshield
+dar--l        2026-11-30   5:40 PM                .quarto
+dar--l        2026-11-30   4:32 PM                _xtra
+-a---l        2026-11-30   4:56 PM        2081211 git ws.html
+-a---l        2026-11-30   5:43 PM          14253 git ws.qmd
+-a---l        2026-02-02   1:30 PM           1474 _quarto.yml
+```
+
+## Initialize a repo
+
+A project can be turned into a repo by linking it to git (or other version control systems)
+
+Initialize git in project folder
+
+```{bash}
+#| eval: false
+cd 'git workshop'
+git init
+```
+
+```{}
+Initialized empty Git repository in .../git workshop/.git/
+```
+
+## content of a repo
+
+The repo can have any content.  
+
+Create content from terminal,  
+for example write a README.md file,  
+use the positron editor.
+
+```{bash}
+#| eval: false
+positron README.md
+```
+
+## Stage and commit
+
+Files can be 
+
+- unstaged (U)  
+- staged (A)
+- modified (M)  
+
+```{bash}
+#| eval: false
+git add README.md
+git add 'git ws.*'
+git add .
+```
+
+```{}
+Initialized empty Git repository in .../git workshop/.git/
+```
+
+
+After git is initialized 
+
+git remote add origin https://github.com/USERNAME/REPO.git
+git branch -M main
+git push -u origin main
+
+## How this document works
+
+- `~/git-workshop/origin.git` is a **bare repository** that plays the role of GitHub (`origin`).
+- `~/git-workshop/W`, `/VJ` and `/NF` are three people's own computers (clones).
+- Every chunk starts with `cd` because each chunk is a new shell.
+- A few commands **fail on purpose** (rejected push, merge conflict). That is the point of the demo.
+- To use real GitHub, replace the path `~/git-workshop/origin.git` with your repo URL.
+
+## Act 0: clean slate
+
+```{bash}
+exec 2>&1
+rm -rf ~/git-workshop && mkdir ~/git-workshop && cd ~/git-workshop
+
+# the "GitHub" server: an empty shared repo (on GitHub: New repository, empty)
+git init --bare -b main origin.git
+```
+
+## Act 1: W starts the project
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop
+
+# W creates a project folder and turns it into a git repository
+mkdir W && cd W
+git init -b main
+
+# who am I? (stored only in this repo; normally you set this once with --global)
+git config user.name  "W"
+git config user.email "w@example.org"
+git config pull.rebase false     # pull = fetch + merge (simplest to teach)
+git config core.editor true      # never open an editor in this demo
+
+# first files
+cat > README.md <<'EOF'
+# Sample-size explorer
+Teaching material and a Shiny app for power calculations.
+EOF
+
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Sample size explorer"
+ui <- fluidPage(titlePanel(title))
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+
+# files that should never be tracked (R history, rendered output, ...)
+cat > .gitignore <<'EOF'
+.Rproj.user
+.Rhistory
+.RData
+*_files/
+_site/
+EOF
+
+git status                      # three untracked files
+git add README.md app.R .gitignore   # stage = choose what goes in the next snapshot
+git status                      # now "to be committed"
+git commit -m "Initial commit: README, Shiny skeleton, .gitignore"
+
+# connect to the "GitHub" repo and upload
+git remote add origin ~/git-workshop/origin.git
+git remote -v
+git push -u origin main         # -u: remember that local main follows origin/main
+git log --oneline
+```
+
+### Looking at changes before committing
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+echo "Add more text later." >> README.md
+git status --short              # M = modified
+git diff                        # what exactly changed (unstaged)
+git add README.md
+git diff --staged               # what is staged for the next commit
+git commit -m "Extend README"
+git push
+git log --oneline --graph
+```
+
+## Act 2: VJ and NF clone the project
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop
+
+# clone = download the full repo with its history; origin is set automatically
+git clone origin.git VJ
+git clone origin.git NF
+
+# identity for each person
+cd VJ && git config user.name "VJ" && git config user.email "vj@example.org" \
+      && git config pull.rebase false && git config core.editor true
+cd ../NF && git config user.name "NF" && git config user.email "nf@example.org" \
+      && git config pull.rebase false && git config core.editor true
+
+git log --oneline               # NF already has the whole history
+git remote -v
+git branch -a                   # local main + remote-tracking origin/main
+```
+
+## Act 3: fetch vs pull (no conflict)
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+# W adds a tutorial and shares it
+mkdir teaching
+cat > teaching/power.qmd <<'EOF'
+***
+title: Power basics
+***
+Some text on power.
+EOF
+git add teaching/power.qmd
+git commit -m "Add power tutorial"
+git push
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/VJ
+
+git status                          # VJ does not know yet that anything changed
+git fetch                           # download new commits, DO NOT touch my files
+git status                          # now: "behind by 1 commit"
+git log --oneline HEAD..origin/main # which commits are incoming?
+git diff --stat HEAD origin/main    # which files would change?
+ls                                  # no teaching/ folder yet
+git pull                            # fetch + merge (here a simple fast-forward)
+ls                                  # now there is
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/NF
+git pull                            # fetch + merge in one go
+ls
+```
+
+## Act 4: parallel work on different files (push rejected, no conflict)
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/VJ
+
+mkdir -p R
+echo 'power_fun <- function(n, d) power.t.test(n = n, delta = d)$power' > R/power_fun.R
+git add R/power_fun.R
+git commit -m "Add power_fun()"
+git push                            # VJ is first: accepted
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/NF
+
+# NF worked at the same time, on another file
+printf '\n## Exercise\nCompute power for n = 20.\n' >> teaching/power.qmd
+git add teaching/power.qmd
+git commit -m "Add exercise to tutorial"
+
+git push || echo ">>> push REJECTED: origin has a commit that NF does not have"
+
+git pull                            # git merges automatically (different files)
+git push                            # now accepted
+git log --oneline --graph           # note the merge commit
+```
+
+## Act 5: conflict between collaborators (same line)
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop
+(cd W  && git pull)
+(cd VJ && git pull)
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/VJ
+
+# VJ changes line 2 of app.R
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Power calculator"
+ui <- fluidPage(titlePanel(title))
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+git commit -am "Rename app title to 'Power calculator'"   # -a: stage tracked files
+git push
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/NF
+
+# NF changes THE SAME line, without having pulled
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Sample size & power tool"
+ui <- fluidPage(titlePanel(title))
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+git commit -am "Rename app title to 'Sample size & power tool'"
+
+git push || echo ">>> push REJECTED"
+git pull || echo ">>> CONFLICT: git cannot decide which line to keep"
+
+git status                          # "both modified: app.R"
+cat app.R                           # markers: <<<<<<< mine  =======  theirs >>>>>>>
+git diff                            # combined diff of the conflict
+```
+
+### Resolve: edit, add, commit
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/NF
+
+# In Positron: open app.R, click Accept Current / Incoming / Both, or edit by hand.
+# Here we write the agreed final version (no markers!).
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Sample size & power calculator"
+ui <- fluidPage(titlePanel(title))
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+
+git add app.R                       # "add" = tell git the conflict is resolved
+git status                          # all conflicts fixed
+git commit -m "Merge origin/main; agree on app title"
+git push
+git log --oneline --graph
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+git pull                            # W receives everything
+cat app.R
+```
+
+## Act 6: branches (W alone)
+
+A branch is a movable label on a commit. It lets you try something without disturbing `main`.
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+git branch                          # where am I?
+git switch -c feature/sliders       # create + move to a new branch
+
+cat >> app.R <<'EOF'
+# sliders for n and effect size will come here
+EOF
+git commit -am "Start slider feature"
+
+git log --oneline --graph --all     # two labels, one line ahead
+git switch main                     # back to main: app.R has no comment line
+tail -n 2 app.R
+git switch feature/sliders          # and back: the comment line returns
+tail -n 2 app.R
+```
+
+### Merging without conflict (fast-forward and real merge)
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+git switch main
+git merge feature/sliders           # main had no new commits, so just a fast-forward
+git log --oneline --graph --all
+
+# now two branches that diverge, in different files
+git switch -c feature/docs
+echo "## Installation" >> README.md
+git commit -am "Docs: installation heading"
+
+git switch main
+echo "# helper" > R_helper.R
+git add R_helper.R
+git commit -m "Add helper file"
+
+git merge feature/docs --no-edit    # both moved: git creates a merge commit
+git log --oneline --graph --all
+git branch -d feature/sliders feature/docs   # delete merged branches (safe)
+git push
+```
+
+## Act 7: conflict between two branches (one person)
+
+Conflicts come from **combining changes to the same lines**, whether they come from people or from branches.
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+git switch -c experiment/dark-theme
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Sample size & power calculator"
+ui <- fluidPage(theme = "darkly", titlePanel(title))
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+git commit -am "Dark theme"
+
+git switch main
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Sample size & power calculator"
+ui <- fluidPage(theme = "flatly", titlePanel(title))
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+git commit -am "Light theme"
+
+git merge experiment/dark-theme --no-edit || echo ">>> CONFLICT between two branches"
+git status
+cat app.R
+```
+
+### Option A: abort and rethink
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+git merge --abort                   # back to the state before the merge
+git status
+```
+
+### Option B: merge again and resolve
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+git merge experiment/dark-theme --no-edit || true
+
+# final decision: a theme chosen by the user later; keep a variable
+cat > app.R <<'EOF'
+library(shiny)
+title <- "Sample size & power calculator"
+ui <- fluidPage(theme = "flatly", titlePanel(title))   # dark theme postponed
+server <- function(input, output) {}
+shinyApp(ui, server)
+EOF
+git add app.R
+git commit -m "Merge experiment/dark-theme; keep light theme"
+git branch -d experiment/dark-theme
+git log --oneline --graph --all
+git push
+```
+
+## Act 8: feature branch shared via GitHub (pull-request workflow)
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/VJ
+git pull
+
+git switch -c feature/ci-table                 # VJ never works directly on main
+mkdir -p tables
+echo "n,power" > tables/power.csv
+git add tables/power.csv
+git commit -m "Add power table"
+git push -u origin feature/ci-table            # publish the branch
+# On GitHub: "Compare & pull request", a colleague reviews, clicks Merge.
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/W
+
+git fetch                                      # W sees the new remote branch
+git branch -r
+git log --oneline main..origin/feature/ci-table   # "review": what does it add?
+git diff main origin/feature/ci-table --stat
+
+# this is what the GitHub "Merge pull request" button does:
+git merge origin/feature/ci-table --no-edit
+git push
+git push origin --delete feature/ci-table     # clean up remote branch
+```
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/VJ
+git switch main
+git pull
+git fetch --prune                              # forget deleted remote branches
+git branch -d feature/ci-table
+git branch -a
+```
+
+## Act 9: useful extras
+
+```{bash}
+exec 2>&1
+cd ~/git-workshop/NF
+git pull
+
+# --- stash: park unfinished work to switch tasks -------------------------
+echo "# draft" >> README.md
+git stash                           # working tree is clean again
+git stash list
+git stash pop                       # bring the draft back
+git restore README.md               # discard uncommitted change to a file
+
+# --- undo a published commit safely (history is preserved) --------------
+echo "typo line" >> README.md
+git commit -am "Oops"
+git revert HEAD --no-edit           # new commit that cancels the previous one
+git log --oneline | head -n 4
+
+# --- tag a release (e.g. the version used in a course) -------------------
+git tag -a v1.0 -m "Workshop version"
+git push origin v1.0
+
+# --- rebase: replay my commits on top of the latest main (linear history)
+git switch -c feature/rebase-demo
+echo "x" > x.txt && git add x.txt && git commit -m "Add x"
+(cd ../W && echo "y" > y.txt && git add y.txt && git commit -m "Add y" && git push)
+git fetch
+git rebase origin/main              # my commit now sits after "Add y"
+git log --oneline --graph --all | head -n 8
+
+# --- see who changed what ------------------------------------------------
+git log --oneline --author="VJ"
+git blame app.R
+```
+
+## Cheat sheet
+
+| Goal | Command |
+|---|---|
+| Start / get a project | `git init`, `git clone <url>` |
+| Inspect | `git status`, `git diff`, `git log --oneline --graph --all` |
+| Snapshot | `git add <file>`, `git commit -m "msg"` |
+| Share | `git push`, `git push -u origin <branch>` |
+| Look without touching | `git fetch`, `git log HEAD..origin/main` |
+| Fetch + integrate | `git pull` |
+| Branch | `git switch -c name`, `git switch main`, `git branch -d name` |
+| Combine branches | `git merge name` |
+| Conflict | edit file, `git add file`, `git commit`; or `git merge --abort` |
+| Undo | `git restore file`, `git revert <commit>`, `git stash` |
+
+## Workshop exercises
+
+1. **Fetch before pull:** with a real GitHub repo, one person pushes and the others use `fetch`, `log HEAD..origin/main` and then `pull`.
+2. **Collaborator conflict:** two people edit the same line and then resolve the conflict.
+3. **Branch conflict:** repeat Act 7 alone with your own Shiny app.
+4. **Pull request:** one person branches and pushes, then a second person reviews and merges on GitHub.
+5. **Discuss what not to commit:** patient data, credentials, large data and rendered output.
+
+## Using real GitHub
+
+```{r}
+#| eval: false
+usethis::use_git_config(user.name = "Your Name", user.email = "you@example.org")
+usethis::create_github_token()   # then gitcreds::gitcreds_set()
+usethis::use_git()               # git init + first commit
+usethis::use_github()            # creates the GitHub repo and pushes
+# publish a Quarto site: quarto publish gh-pages
+```
